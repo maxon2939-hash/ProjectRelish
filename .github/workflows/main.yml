@@ -1,0 +1,46 @@
+name: Build Relish guacamole
+on:
+  workflow_dispatch:
+    inputs:
+      ram:
+        default: "6g"
+      name:
+        default: "v1"
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout sibling repos
+        run: |
+          mkdir -p work && cd work
+          for r in ProjectRelish relish-xnu-sm8150 relish-shim relish-userland relish-device-guacamole relish-gpu; do
+            git clone -b testing https://github.com/${{ github.repository_owner }}/$r.git
+          done
+
+      - name: Download KDK 27.2 (26B123) and user inputs
+        env:
+          INPUTS_URL: ${{ secrets.RELISH_INPUTS_URL }}
+        run: |
+          mkdir -p work/inputs
+          curl -fsSL "https://github.com/dortania/KdkSupportPkg/releases/download/26B123/Kernel_Debug_Kit_27.2_build_26B123.dmg" -o work/inputs/kdk.dmg
+          curl -fsSL "$INPUTS_URL" -o work/inputs/relish-inputs.tar
+          tar -xf work/inputs/relish-inputs.tar -C work/inputs
+          tar -xf work/inputs/firmware.tar -C work/inputs
+
+      - name: Configure local.conf
+        run: |
+          cp work/ProjectRelish/local.conf.example work/ProjectRelish/local.conf
+          ls -la work/inputs
+
+      - name: Build guacamole iOS boot image
+        run: |
+          cd work/ProjectRelish
+          ./build.sh -device guacamole -os iOS -bootonly -ram "${{ inputs.ram }}" -name "${{ inputs.name }}"
+
+      - name: Upload boot image
+        uses: actions/upload-artifact@v4
+        with:
+          name: relish-guacamole-ios
+          path: work/out/*.img
+          
