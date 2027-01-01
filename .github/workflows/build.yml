@@ -1,0 +1,43 @@
+name: Build Relish guacamole
+on:
+  workflow_dispatch:
+    inputs:
+      ram:
+        default: "6g"
+      name:
+        default: "v1"
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout sibling repos
+        run: |
+          mkdir -p work && cd work
+          for r in ProjectRelish relish-xnu-sm8150 relish-shim relish-userland relish-device-guacamole relish-gpu; do
+            git clone -b testing https://github.com/${{ github.repository_owner }}/$r.git
+          done
+
+      - name: Fetch inputs
+        env:
+          INPUTS_URL: ${{ secrets.RELISH_INPUTS_URL }}
+        run: |
+          mkdir -p work/inputs
+          curl -fsSL "$INPUTS_URL" -o work/inputs.tar.zst
+          tar -xf work/inputs.tar.zst -C work/inputs
+
+      - name: Configure local.conf
+        run: |
+          cp work/ProjectRelish/local.conf.example work/ProjectRelish/local.conf
+
+      - name: Build guacamole iOS boot image
+        run: |
+          cd work/ProjectRelish
+          ./build.sh -device guacamole -os iOS -bootonly -ram "${{ inputs.ram }}" -name "${{ inputs.name }}"
+
+      - name: Upload boot image
+        uses: actions/upload-artifact@v4
+        with:
+          name: relish-guacamole-ios
+          path: work/out/*.img
+          
